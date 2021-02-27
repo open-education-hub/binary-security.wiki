@@ -9,22 +9,163 @@ There are two main strategies when it comes to disassembly. They are called **Li
 ## Linear Sweep
 The first strategy that we'll look at is *Linear Sweep*. A very popular tool that uses this strategy is `objdump`. What *Linear Sweep* does is it parses the `.text` section of the executable from the beginning to the end and translates each encountered machine code instruction into its equivalent Assembly instruction. It's a fast and simple algorithm. Being so simple, however, renders it vulnerable to being mislead. This can happen in a few ways. One way is to insert an inappropriate instruction somewhere in the `.text` section. When the algorithm reaches it, it will try to interpret it as something meaningful and output a completely different Assembly code that would make no sense.
 
-TODO: example.
+Let's consider the code below, which is also available [in this repo](https://github.com/hexcellents/sss-exploit/blob/master/sessions/04-static-analysis/activities/01-tutorial-disassemble-methods/src/wrong.c):
+```c
+int main()
+{
+	asm volatile(
+		"A: jmp B\n\t"
+		".byte 0xde\n\t"
+		".byte 0xad\n\t"
+		".byte 0xc0\n\t"
+		".byte 0xde\n\t"
+		"jmp -1\n\t"
+		"B:\n\t"
+	);
+	printf("What is wrong with me :-s?\n");
+	return -1;
+}
+```
+Notice that the Makefile **strips** this binary. If we remove that line and disassemble the executable, we can see our inline assembly code (`de ad c0 de`) together with the encoding of `jmp -1`. The binary code is as expected, but the way it's interpreted is completely off. This happens because *objdump* gets "confused" when reaching the bytes `de ad c0 de` and can't figure out that that code is meaningless.
+```asm
+080491ab <A>:
+ 80491ab:       eb 09                   jmp    80491b6 <B>
+ 80491ad:       de ad c0 de e9 49       fisubr WORD PTR [ebp+0x49e9dec0]
+ 80491b3:       6e                      outs   dx,BYTE PTR ds:[esi]
+ 80491b4:       fb                      sti    
+ 80491b5:       f7                      .byte 0xf7
 
-In order to avoid such traps, we need to use smarter disassembly techniques, such as *Recursive Traversal*.
+080491b6 <B>:
+ 80491b6:       83 ec 0c                sub    esp,0xc
+```
+
+If we restore the line where the binary is stripped, recompile and disassemble it once more, we see that this time, `objdump` gets completely lost when it encounters our `de ad c0 de` sequence. This is because, previously, it used symbols in the binary, such as `B`, to figure out where some of the real instructions started. Now, without the help of those symbols, `objdump` doesn't manage to output a coherent Assembly code.
+```asm
+ 804840c:       eb 09                   jmp    8048417 <__libc_start_main@plt+0x127>
+ 804840e:       de ad c0 de e9 e8       fisubr WORD PTR [ebp-0x17162140]
+ 8048414:       7b fb                   jnp    8048411 <__libc_start_main@plt+0x121>
+ 8048416:       f7 83 ec 0c 68 c0 84    test   DWORD PTR [ebx-0x3f97f314],0xe8080484
+ 804841d:       04 08 e8 
+ 8048420:       ac                      lods   al,BYTE PTR ds:[esi]
+ 8048421:       fe                      (bad)  
+ 8048422:       ff                      (bad)  
+ 8048423:       ff 83 c4 10 b8 ff       inc    DWORD PTR [ebx-0x47ef3c]
+ 8048429:       ff                      (bad)  
+ 804842a:       ff                      (bad)  
+ 804842b:       ff 8b 4d fc c9 8d       dec    DWORD PTR [ebx-0x723603b3]
+ 8048431:       61                      popa   
+ 8048432:       fc                      cld    
+ 8048433:       c3                      ret
+```
+
+In order to avoid traps like the one showcased above, we need to use smarter disassembly techniques, such as *Recursive Traversal*.
 
 ## Recursive Traversal
 Note that, in the example above, the misleading instruction is never executed. If it were, the program would crash after receiving a `SIGILL` signal and after outputting `Illegal instruction (core dumped)`, because the CPU would not know how to decode that particular instruction. But if we run the binary above, we notice that it doesn't crash. So that instruction is nothing but dead code. As a result, it's useless to us no matter what it means. And this is where *Recursive Traversal* comes in.
 
-This strategy doesn't start the disassembly at the beginning of the `.text` section, but at the entry point (the address of the `_start` symbol) and disassembles instructions linearly, while also considering **jumps**. Thus, when encountering code branches, the algorithm follows them and creates what's called a *Control Flow Graph (CFG)*, where each node is called a *Basic Block (BB)* and is made up of instructions that are always executed in that order, regardless of conditional jumps or function calls. Take a look at the CFG below and note the BBs and the jumps that make up the arches. 
-
-TODO: IDA image
+This strategy doesn't start the disassembly at the beginning of the `.text` section, but at the entry point (the address of the `_start` symbol) and disassembles the instructions linearly, while also considering **jumps**. Thus, when encountering code branches, the algorithm follows them and creates what's called a **Control Flow Graph (CFG)**, where each node is called a **Basic Block (BB)** and is made up of instructions that are always executed in that order, regardless of conditional jumps or function calls. Take a look at the CFG below and note the BBs and the jumps that make up the arches. The code comes from the `hyp3rs3rv3r` binary, which can be found [here](https://github.com/hexcellents/sss-exploit/tree/master/sessions/04-static-analysis/activities/02-tutorial-ida-time/src). To make things harder, this executable was also stripped.  
+![CFG created by IDA](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-fork.png)
 
 In conclusion, we can look at the CFG as being a DFS (recursive) traversal of the code, separated into BBs, with `ret` instructions acting as *back edges*.
 
-# IDA
-The tool that we used in order to generate the image above is called [IDA](https://www.hex-rays.com/products/ida/support/download_freeware.shtml). Next, we'll learn how to use it!
+# IDA and Ghidra
+The tool that we used in order to generate the image above is called [IDA](https://www.hex-rays.com/products/ida/support/download_freeware/). Next, we'll learn how to use it!
 
-TODO: IDA tutorial  
+The first screen you are presented with is the following:  
+![Initial IDA Screen](https://security.cs.pub.ro/summer-school/wiki/_media/session/ida_start.png)
+
+Main components:
+- On the left you have the  **Function window** with the list of identified subroutines, functions or external functions called by the binary. They are color coded according to the legend right above it.
+- Under it you have a graph overview of the view presented on the right.
+- On the right you have multiple tabs, with the **Function summary** selected in the IDA-view. We will not be using this. Instead, we will switch to the complete **Graph View** of functions by pressing the spacebar. This graph is the CFG we mentioned earlier.
+
+Upon pressing spacebar and navigating in the **Function window** to functions that are not coloured (meaning they are part of this binary) we get the following view:  
+![IDA - First View](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-libc-start.png)
+
+When reversing binaries, we will see this particular Assembly construct a lot, as it is the standard one generated by `gcc`. Remember from [Session 02 - TODO: add wiki link]()  that [__libc_start_main](refspecs.linuxbase.org/LSB_3.1.1/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html)  is the wrapper that calls `main`. We now rename the last argument pushed on the stack to main. Press `n` and enter the new name. Now you have your first function identified. Click on it to see what `main` does:  
+![main](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-libc-main.png)
+
+Note how the execution is neatly layed out in the CFG view. If you look at the left panel you can see the complete view. The execution is divided because of conditional and unconditional branches. Let's figure out what happens by analyzing the assembly code:
+
+First we have the function prologue, stack alignment and stack allocation:
+```asm
+push    ebp
+mov     ebp, esp
+and     esp, 0FFFFFFF0h
+sub     esp, 450h
+```
+
+Next, a variable on the stack is initialized to 1. If you click on `434h` it will become highlighted and you can scroll through the whole function to see where it's used later. We'll ignore this for now.
+```asm
+mov     dword ptr [esp+434h], 1
+```
+
+Next, we see the first branching:
+```
+cmp     [ebp+arg_0], 2
+jz      short loc_8049068
+```
+
+---
+**Remember!**
+
+`[ebp + 0]` is the saved `ebp`, `[ebp + 4]` is the return address and `[ebp + 8]` is the first argument to the current function. IDA follows a slightly different naming convention: `[ebp + 8]` is named `[ebp+arg_0]`. `[ebp + 12]` is named `[ebp+arg_4]` etc. You can rename those `arg_*` constructs if you want, anyway.
+
+---
+
+So it's referring to the first argument: `argc`. Basically, what it does is:
+```c
+if(argc == 2) {
+	goto loc_8049068
+} else {
+....
+}
+```
+
+What does the `else` branch do?
+```asm
+mov     eax, [ebp+arg_4]
+mov     eax, [eax]
+mov     [esp+4], eax
+mov     dword ptr [esp], offset format ; "Usage: %s <banner_file>\n"
+call    _printf
+
+mov     dword ptr [esp], 0 ; status
+call    _exit
+```
+
+It's pretty straightforward if you remember the tasks from [Session 02 - TODO: add link](). The second argument (`argv`) is dereferenced and pushed on the stack along with a format string. Then `printf` is called. Next, `exit` is called with a status of 0.
+```c
+if(argc == 2) {
+	goto loc_8049068
+} else {
+	printf("%s <banner_file>\n", argv[0]);
+	exit(0);
+}
+```
+
+Now let's do something a bit more advanced: we want to identify the 2 commands that the server accepts by using static analysis. How do we approach this problem as fast as possible? We already know that the server accepts multiple clients. It can do this through forking. Let's see where `fork` is called in the program. First find the `fork` function on the left panel and select it. Now you see a stub to it from the `PLT` section. We want to find all locations in the program that call this function. You can achieve this by obtaining all the **cross-references (xrefs)** to it by pressing `x`. You should get the following screen:  
+![fork cross-references 1](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-xrefs.png)
+
+Click that location and you will get to the forking point:  
+![fork cross-references 2](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-fork.png)
+
+You can see that the return value is stored on the stack at `[esp+438h]`, some error checking (`perror` and `exit`) is done and then the return value is checked for 0 (as we traditionally do for `fork` calls). The child will execute `sub_8048ED7` and the parent will loop back. You can rename `sub_8048ED7` to something more legible such as `handle_child_process`
+In this function you can now clearly see the two commands and which function is called for each:  
+![handle_child_process](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-fork.png)
+
+It looks like the one on the left, `sub_8048B0B` handles the `LIST` command so we rename it to `handle_LIST`. As expected, it calls `opendir` and `readdir` to read all the files in the current directory, then writes them to the socket.  
+![handle_LIST](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-handle-list.png)
+
+## IDA tips & tricks
+- Saving progress is disabled for the trial version. However, you can save a limited (but useful) subset of your work using `File-> Produce File->Dump database to IDC file` and then load it next time using `File->Script File`.
+- If you close some windows and don't know how to get them back you can reset the layout using `Windows->Reset Desktop`.
+- If you want to return to the previous view you can press `Escape`.
+- When you want to view code as in `objdump` you only need to press `spacebar` once. And then again to return to CFG mode.
+- If there is a hex value and you want to convert it to decimal (or back) press `h`.
+- Converting hex/dec values to ASCII: press `r`.
+- If you want to write comments next to an instruction or a function press `:`.
+
+TODO: mention Ghidra  
 TODO: C++  
 TODO: challenges
