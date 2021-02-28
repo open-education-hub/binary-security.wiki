@@ -158,14 +158,88 @@ It looks like the one on the left, `sub_8048B0B` handles the `LIST` command so w
 ![handle_LIST](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-handle-list.png)
 
 ## IDA tips & tricks
-- Saving progress is disabled for the trial version. However, you can save a limited (but useful) subset of your work using `File-> Produce File->Dump database to IDC file` and then load it next time using `File->Script File`.
+- Saving progress is disabled for the trial version. However, you can save a limited (but useful) subset of your work using `File -> Produce File -> Dump database to IDC file` and then load it next time using `File -> Script File`.
 - If you close some windows and don't know how to get them back you can reset the layout using `Windows->Reset Desktop`.
 - If you want to return to the previous view you can press `Escape`.
-- When you want to view code as in `objdump` you only need to press `spacebar` once. And then again to return to CFG mode.
+- When you want to view code as in `objdump` you only need to press `Spacebar` once. And then again to return to CFG mode.
 - If there is a hex value and you want to convert it to decimal (or back) press `h`.
-- Converting hex/dec values to ASCII: press `r`.
+- Converting hex/dec values to *ASCII*: press `r`.
 - If you want to write comments next to an instruction or a function press `:`.
 
-TODO: mention Ghidra  
-TODO: C++  
-TODO: challenges
+## IDA Pro and Ghidra
+IDA Pro is installed on the [Kali virtual machine](https://security.cs.pub.ro/summer-school/wiki/session/infrastructure/vm). The main difference between it and the free version is that the Pro one can also **decompile** the code based on the CFGs listed above. This will come in extremely useful as we hack more and more binaries.
+
+Another tool that is capable of decompilign the code in an executable is [Ghidra](https://ghidra-sre.org/). One advantage of Ghidra over IDA is that Ghidra displays both the C and the Assembly code side by side. This allows us to correlate the two and reap the benefits of both of them at the same time.
+
+# C++
+Things look slightly different when we try to hack executables that have been compiled from C++ code, instead of C. The difference comes from the way symbols (method symbols in particular) are handled by C++ compilers. Let's disassemble the code below and see how its symbols look:
+```code c
+#include <iostream>
+using namespace std;
+int main()
+{
+	cout << "Hello world" << endl;
+	return 0;
+}
+```
+
+Disassembling it in IDA looks familiar at first  
+![IDA _start](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-cpp-start.png)
+
+But then the fun starts:
+![IDA main](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-cpp-mangled.png)
+
+As we can see, all symbols look almost as if they were encrypted. In fact, this process is called **name mangling**. If we take a closer look at them, however, we can distinguish some clues about those function calls, for example. The first one contains the sequences `char_traits` and `basic_ostream`, the former being a C++ abstraction for string operations, while the latter is a base class for output operators, such as `<<`.
+
+IDA can demangle strings such as the ones above by itself. he settings I use (you may prefer something different) are the following:
+- `Options -> Demangled names`
+- Show demangled C++ names as `Names`
+- `Setup short names`
+- Click `Only main name`
+
+These settings only display the important classes and namespaces that make up each method, like this:  
+![IDA demangled](https://security.cs.pub.ro/summer-school/wiki/_media/session/sess-04-ida-cpp-demangled.png)
+
+<details>
+<summary>Further reading</summary>
+
+More information about name mangling can be obtained at:
+- https://en.wikipedia.org/wiki/Name_mangling
+- on demand demangling: http://demangler.com/ or c++filt
+
+You can find out more information about the internals of C++ in general, using the following references:
+- https://ocw.cs.pub.ro/courses/cpl/labs/06 (in Romanian)
+- https://www.blackhat.com/presentations/bh-dc-07/Sabanal_Yason/Paper/bh-dc-07-Sabanal_Yason-WP.pdf
+- http://www.hexblog.com/wp-content/uploads/2011/08/Recon-2011-Skochinsky.pdf
+</details>
+
+# Challenges
+## 04. crypto_crackme
+The `crypto_crackme` binary is an application that asks for a secret and uses it to decrypt a message. In order to solve this task, you have to retrieve the message.
+- Open the binary using IDA and determine the program control flow. What is it doing after fetching the secret? It seems to be consuming a lot of CPU cycles. If possible, use IDA to patch the program and reduce the execution time of the application. Use ''Edit -> Patch program -> Change byte...''
+- Next, it looks like the program tries to verify if the secret provided is correct. Where is the secret stored? Is it stored in plain text? Find out what the validation algorithm is.
+- Now break it and retrieve the message!
+
+---
+**Important!**
+
+Unfortunately, the virtual machine doesn't support the libssl1.0.0 version of SSL library. Use the library files in the task archive and run the executable using:
+```bash
+LD_LIBRARY_PATH=. ./crypto_crackme
+```
+
+You can break password hashes (including SHA1) on [CrackStation](https://crackstation.net/).
+
+---
+
+## 05. broken
+The `broken` binary is asking you for the correct password. Investigate the binary and provide it with the correct password. If you provided the correct password the message `%%That's correct! The password is '...'%%`.
+
+## 06. hyp3rs3rv3r
+Investigate the `hyp3rs3rv3r` binary and find out where the backdoor function is. Note that since it's not directly called, IDA doesn't think of it as a procedure so it won't come up on the left pane. Figure out a way around this. When you find that code block you can press `p` on the first instruction to help IDA see it as a procedure.
+
+<details>
+<summary>Tip</summary>
+
+In order to exploit the vulnerability in Ubuntu, you should use netcat-traditional. You can switch from netcat-openbsd to netcat-traditional using the steps described [here](https://stackoverflow.com/questions/10065993/how-to-switch-to-netcat-traditional-in-ubuntu).
+</details>
