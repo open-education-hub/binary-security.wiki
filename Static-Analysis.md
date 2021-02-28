@@ -169,7 +169,7 @@ It looks like the one on the left, `sub_8048B0B` handles the `LIST` command so w
 ## IDA Pro and Ghidra
 IDA Pro is installed on the [Kali virtual machine](https://security.cs.pub.ro/summer-school/wiki/session/infrastructure/vm). The main difference between it and the free version is that the Pro one can also **decompile** the code based on the CFGs listed above. This will come in extremely useful as we hack more and more binaries.
 
-Another tool that is capable of decompilign the code in an executable is [Ghidra](https://ghidra-sre.org/). One advantage of Ghidra over IDA is that Ghidra displays both the C and the Assembly code side by side. This allows us to correlate the two and reap the benefits of both of them at the same time.
+Another tool that is capable of decompiling the code in an executable is [Ghidra](https://ghidra-sre.org/). One advantage of Ghidra over IDA is that Ghidra displays both the C and the Assembly code side by side. This allows us to correlate the two and reap the benefits of both of them at the same time.
 
 # C++
 Things look slightly different when we try to hack executables that have been compiled from C++ code, instead of C. The difference comes from the way symbols (method symbols in particular) are handled by C++ compilers. Let's disassemble the code below and see how its symbols look:
@@ -191,7 +191,7 @@ But then the fun starts:
 
 As we can see, all symbols look almost as if they were encrypted. In fact, this process is called **name mangling**. If we take a closer look at them, however, we can distinguish some clues about those function calls, for example. The first one contains the sequences `char_traits` and `basic_ostream`, the former being a C++ abstraction for string operations, while the latter is a base class for output operators, such as `<<`.
 
-IDA can demangle strings such as the ones above by itself. he settings I use (you may prefer something different) are the following:
+IDA can demangle strings such as the ones above by itself. The settings I use (you may prefer something different) are the following:
 - `Options -> Demangled names`
 - Show demangled C++ names as `Names`
 - `Setup short names`
@@ -236,7 +236,7 @@ You can break password hashes (including SHA1) on [CrackStation](https://crackst
 The `broken` binary is asking you for the correct password. Investigate the binary and provide it with the correct password. If you provided the correct password the message `%%That's correct! The password is '...'%%`.
 
 ## 06. hyp3rs3rv3r
-Investigate the `hyp3rs3rv3r` binary and find out where the backdoor function is. Note that since it's not directly called, IDA doesn't think of it as a procedure so it won't come up on the left pane. Figure out a way around this. When you find that code block you can press `p` on the first instruction to help IDA see it as a procedure.
+Investigate the `hyp3rs3rv3r` binary and find out where the backdoor function is. Note that since it's not directly called, IDA doesn't think of it as a procedure, so it won't come up on the left pane. Figure out a way around this. When you find that code block you can press `p` on the first instruction to help IDA see it as a procedure.
 
 <details>
 <summary>Tip</summary>
