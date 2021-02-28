@@ -191,7 +191,7 @@ But then the fun starts:
 
 As we can see, all symbols look almost as if they were encrypted. In fact, this process is called **name mangling**. If we take a closer look at them, however, we can distinguish some clues about those function calls, for example. The first one contains the sequences `char_traits` and `basic_ostream`, the former being a C++ abstraction for string operations, while the latter is a base class for output operators, such as `<<`.
 
-IDA can demangle strings such as the ones above by itself. The settings I use (you may prefer something different) are the following:
+IDA can demangle strings such as the ones above by itself. Some recommended settings (you may prefer something different) are the following:
 - `Options -> Demangled names`
 - Show demangled C++ names as `Names`
 - `Setup short names`
